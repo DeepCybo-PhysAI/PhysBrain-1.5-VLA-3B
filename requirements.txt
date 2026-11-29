@@ -1,0 +1,11 @@
+numpy==1.26.4
+Pillow==12.2.0
+torch==2.8.0
+opencv-python-headless==4.11.0.86
+transformers==5.9.0
+diffusers==0.38.0
+huggingface-hub>=0.34,<2
+accelerate==1.5.2
+pyarrow==14.0.1
+av==12.3.0
+PyYAML>=6,<7
