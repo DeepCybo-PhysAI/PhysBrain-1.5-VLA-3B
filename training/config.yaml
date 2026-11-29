@@ -1,0 +1,37 @@
+# Generic training example. Supply your own local official RoboDojo data directory.
+model:
+  bundle: DeepCybo/PhysBrain-1.5-VLA-3B
+  initialization: pretrained  # pretrained: full model; vlm: backbone + new action head
+  base_vlm: null              # Compatible Qwen3-VL backbone when initialization=vlm
+
+dataset:
+  root: null
+  legacy_robodojo_image_alignment: false
+  episode_indices: null      # null uses every episode
+
+augmentation:
+  probability_per_operation: 0.5
+  brightness: [0.8, 1.5]
+  contrast: [0.7, 1.3]
+  saturation: [0.7, 1.3]
+  gamma: [0.8, 1.2]
+
+training:
+  batch_size: 1
+  gradient_accumulation_steps: 1
+  mixed_precision: bf16
+  gradient_checkpointing: true
+  num_workers: 4
+  max_steps: 10000
+  learning_rate: 0.00001
+  betas: [0.9, 0.95]
+  eps: 0.00000001
+  weight_decay: 0.01
+  scheduler: cosine
+  warmup_steps: 500
+  max_grad_norm: 1.0
+  log_every: 10
+  save_every: 1000
+
+seed: 42
+output_dir: outputs/physbrain
