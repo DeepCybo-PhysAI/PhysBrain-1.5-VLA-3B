@@ -59,11 +59,11 @@ physbrain-vla eval-robodojo \
   --robodojo-root /path/to/RoboDojo \
   --policy-env physbrain-vla \
   --eval-env RoboDojo \
-  --task stack_bowls \
+  --task stack_blocks \
   --seed 0
 ```
 
-This example installs the [policy adapter](evaluation/RoboDojo) into the specified checkout and launches the official evaluator for `stack_bowls` on seed 0 with the task's native evaluation count. Change `--task` or `--seed` to evaluate a different task or seed.
+This example installs the [policy adapter](evaluation/RoboDojo) into the specified checkout and launches the official evaluator for `stack_blocks` on seed 0 with the task's native evaluation count. See the [full RoboDojo evaluation guide](evaluation/RoboDojo/README.md) for simulator setup and result files.
 
 ## Citation · 引用
 
