@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 import subprocess
 import shutil
-DEFAULT_MODEL_ID = "DeepCybo/PhysBrain-1.5-VLA-3B"
+DEFAULT_MODEL_ID = "DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo"
 
 def resolve_model_dir(*args, **kwargs):
     from physbrain_vla.model import resolve_model_dir as resolve

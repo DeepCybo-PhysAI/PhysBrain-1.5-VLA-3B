@@ -24,7 +24,7 @@ python -m pip install -e '.[training]'
 Set `MODEL` to the Hugging Face model ID or to the directory containing your local checkpoint bundle.
 
 ```bash
-export MODEL=DeepCybo/PhysBrain-1.5-VLA-3B
+export MODEL=DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo
 ```
 
 ## Training

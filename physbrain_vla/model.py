@@ -12,7 +12,7 @@ from .encoders import _time_encoding, prepare_condition
 from .flow import predict_action_fp32, flow_matching_loss
 
 
-DEFAULT_MODEL_ID = "DeepCybo/PhysBrain-1.5-VLA-3B"
+DEFAULT_MODEL_ID = "DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo"
 
 
 def resolve_model_dir(model, revision=None, cache_dir=None, local_files_only=False):

@@ -13,7 +13,7 @@ Follow the [PhysBrain installation instructions](../../README.md#installation) t
 ```bash
 conda activate physbrain-vla
 export ROBODOJO_ROOT=/path/to/RoboDojo
-export MODEL=DeepCybo/PhysBrain-1.5-VLA-3B
+export MODEL=DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo
 ```
 
 ## Run the evaluation
