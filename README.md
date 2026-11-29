@@ -4,9 +4,9 @@
 
 [PhysBrain 1.5](https://github.com/DeepCybo-PhysAI/PhysBrain-1.5) is an embodied foundation model built on Qwen3-VL. It brings together three capabilities in a shared model: interpreting physical scenes, generating actions toward a goal, and predicting how the scene may change.
 
-We use **PhysBrain 1.5-2B** as the vision-language backbone to train **PhysBrain-1.5-VLA-3B**, a vision-language-action model for bimanual manipulation. Given a natural-language instruction, camera observations, and robot state, the policy predicts a sequence of joint actions for both arms and grippers. During a rollout, the robot executes part of the sequence and uses fresh observations to plan its next movements.
+We use **PhysBrain 1.5-2B** as the vision-language backbone to train **PhysBrain-1.5-VLA-3B**, a vision-language-action model for bimanual manipulation. The model uses the task instruction, camera images, and robot state to predict joint positions for both arms and the opening of each gripper.
 
-**The current release includes only the PhysBrain-1.5-VLA-3B checkpoint trained on RoboDojo data.** This repository provides code for inference, evaluation on the [RoboDojo benchmark](https://robodojo-benchmark.com/), and fine-tuning.
+**The current release includes only the PhysBrain-1.5-VLA-3B checkpoint fine-tuned on RoboDojo data.** This repository provides code for inference, evaluation on the [RoboDojo benchmark](https://robodojo-benchmark.com/), and fine-tuning.
 
 ## Installation
 
