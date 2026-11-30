@@ -68,11 +68,19 @@ physbrain-vla eval-robodojo \
 
 This example installs the [policy adapter](evaluation/RoboDojo) into the specified checkout and launches the official evaluator for `stack_blocks` on seed 0 with the task's native evaluation count. See the [full RoboDojo evaluation guide](evaluation/RoboDojo/README.md) for simulator setup and result files.
 
-## Citation · 引用
+
+## Citation
 
 If you use **PhysBrain 1.5** or **PhysBrain-1.5-VLA-3B** in your research, please cite our technical report.
 
-如果您在研究中使用了 **PhysBrain 1.5** 或 **PhysBrain-1.5-VLA-3B**，请引用我们的技术报告。
+```bibtex
+@misc{physbrain-1.5-vla-3B-robodojo,
+  title  = {{PhysBrain-1.5-VLA-3B-RoboDojo}},
+  author = {Lian, Shijie and Yu, Bin and Chang, Zheng and Qu, Dingqian and Yang, Chaoyang and Du, Yichao and Hu, Kai and Huang, Cong and Zhang, Zhirui and Chen, Kai},
+  year   = {2026},
+  url    = {https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo}
+}
+```
 
 ```bibtex
 @misc{physbrain1.5,
