@@ -21,11 +21,14 @@ conda activate physbrain-vla
 python -m pip install -e '.[training]'
 ```
 
-Set `MODEL` to the [Hugging Face](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo) model ID or to the directory containing your local checkpoint bundle.
+Set `MODEL` to the [RoboDojo checkpoint](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo) model ID or to the directory containing your local checkpoint bundle.
 
 ```bash
 export MODEL=DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo
+physbrain-vla download --model "$MODEL"
 ```
+
+The command downloads the weights, configuration, normalization statistics, and processor files. To view an evaluation episode, download its task and seed archive from the [rollout videos](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/tree/main/videos). Each `videos/<task>/seed_<n>.tar` contains head and wrist camera recordings.
 
 ## Training
 
