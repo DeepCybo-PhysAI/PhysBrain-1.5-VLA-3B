@@ -76,7 +76,7 @@ If you use **PhysBrain 1.5** or **PhysBrain-1.5-VLA-3B** in your research, pleas
 ```bibtex
 @misc{physbrain-1.5-vla-3B-robodojo,
   title  = {{PhysBrain-1.5-VLA-3B-RoboDojo}},
-  author = {Lian, Shijie and Yu, Bin and Chang, Zheng and Qu, Dingqian and Yang, Chaoyang and Du, Yichao and Hu, Kai and Huang, Cong and Zhang, Zhirui and Chen, Kai},
+  author = {Lian, Shijie and Yu, Bin and Chang, Zheng and Qu, Dingqian and Yang, Chaoyang and Du, Yichao and Hu, Kai and Huang, Cong and Zhang, Zhirui and Wang, Jingdong and Chen, Kai},
   year   = {2026},
   url    = {https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo}
 }
