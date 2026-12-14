@@ -19,8 +19,6 @@ Each checkpoint was evaluated on all 42 RoboDojo-Sim tasks across three seeds, f
 
 The RoboDojo team evaluated the default checkpoint, `model.pt`. We evaluated `model-1214.pt` on our own infrastructure using the [RoboDojo evaluation protocol](https://robodojo-benchmark.com/leaderboard/protocol?lang=en).
 
-SR stands for success rate. The averages give equal weight to each of the five capability dimensions. The **w/o Open** columns average the four remaining dimensions after excluding Open.
-
 ## Installation
 
 Clone the repository and create a Python 3.10 environment for the policy. The installation below includes the dependencies for inference and fine-tuning.
