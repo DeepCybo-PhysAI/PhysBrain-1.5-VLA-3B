@@ -17,7 +17,7 @@ Each checkpoint was evaluated on all 42 RoboDojo-Sim tasks across three seeds, f
 | [`model.pt`](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/blob/main/model.pt) | 50.47 | 45.78% | 56.00 | 50.26% |
 | [`model-1214.pt`](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/blob/main/model-1214.pt) | **53.21** | **48.17%** | **59.36** | **53.24%** |
 
-The RoboDojo team evaluated the default checkpoint, `model.pt`. We evaluated `model-1214.pt` on our own infrastructure using the [RoboDojo evaluation protocol](https://robodojo-benchmark.com/leaderboard/protocol?lang=en).
+The RoboDojo team evaluated `model.pt`, the default checkpoint. We later released **`model-1214.pt`** as an updated version and evaluated it on our own infrastructure using the [RoboDojo evaluation protocol](https://robodojo-benchmark.com/leaderboard/protocol?lang=en).
 
 ## Installation
 
