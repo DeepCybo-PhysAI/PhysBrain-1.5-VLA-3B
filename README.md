@@ -6,7 +6,20 @@
 
 We use **PhysBrain 1.5-2B** as the vision-language backbone to train **PhysBrain-1.5-VLA-3B**, a vision-language-action model for bimanual manipulation. The model uses the task instruction, camera images, and robot state to predict joint positions for both arms and the opening of each gripper.
 
-**The current release includes only the PhysBrain-1.5-VLA-3B checkpoint fine-tuned on RoboDojo data.** This repository provides code for inference, evaluation on the [RoboDojo benchmark](https://robodojo-benchmark.com/), and fine-tuning.
+This release includes two PhysBrain-1.5-VLA-3B checkpoints fine-tuned on RoboDojo data. This repository provides code for inference, evaluation on the [RoboDojo benchmark](https://robodojo-benchmark.com/), and fine-tuning.
+
+## RoboDojo Benchmark Results
+
+Each checkpoint was evaluated on all 42 RoboDojo-Sim tasks across three seeds, for a total of 6,300 episodes per checkpoint.
+
+| Checkpoint | Avg. Score ↑ | Avg. SR ↑ | Score (w/o Open) ↑ | SR (w/o Open) ↑ |
+| --- | ---: | ---: | ---: | ---: |
+| [`model.pt`](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/blob/main/model.pt) | 50.47 | 45.78% | 56.00 | 50.26% |
+| [`model-1214.pt`](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/blob/main/model-1214.pt) | **53.21** | **48.17%** | **59.36** | **53.24%** |
+
+The RoboDojo team evaluated the default checkpoint, `model.pt`. We evaluated `model-1214.pt` on our own infrastructure using the [RoboDojo evaluation protocol](https://robodojo-benchmark.com/leaderboard/protocol?lang=en).
+
+SR stands for success rate. The averages give equal weight to each of the five capability dimensions. The **w/o Open** columns average the four remaining dimensions after excluding Open.
 
 ## Installation
 
