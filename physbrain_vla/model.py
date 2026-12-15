@@ -105,7 +105,7 @@ class PhysBrainVLA(nn.Module):
             {'type': 'text', 'text': '任务：' + str(ex['lang'])},
         ]}] for ex in examples]
 
-    def forward(self, examples):
+    def forward(self, examples, repeated_diffusion_steps=1):
         """Train all model parameters; labels, history and flow targets stay FP32."""
         from torch.utils.checkpoint import checkpoint
         device = next(self.parameters()).device
@@ -135,8 +135,12 @@ class PhysBrainVLA(nn.Module):
         layers = list(zip(flattened[0::2], flattened[1::2]))
         conditions, mask = prepare_condition(
             self.action_model, layers, history, valid, inputs['attention_mask'].bool())
-        loss = flow_matching_loss(self.action_model, conditions, actions, mask, action_mask)
-        return {'action_loss': loss}
+        # Reuse the VLM cache and state tokens. Each call draws fresh noise and time.
+        losses = [
+            flow_matching_loss(self.action_model, conditions, actions, mask, action_mask)
+            for _ in range(repeated_diffusion_steps)
+        ]
+        return {'action_loss': torch.stack(losses).mean()}
 
     @torch.inference_mode()
     def predict_action(self, examples, noise):

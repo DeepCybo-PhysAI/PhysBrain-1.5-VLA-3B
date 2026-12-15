@@ -41,6 +41,28 @@ def seed_worker(worker_id):
     random.seed(seed)
 
 
+def build_optimizer(model, options):
+    rates = options['learning_rate']
+    decay = options['weight_decay']
+    adam_options = dict(betas=tuple(options['betas']), eps=options['eps'])
+    # Older training states have a single parameter group in model order.
+    if not isinstance(rates, dict):
+        return torch.optim.AdamW(model.parameters(), lr=rates, weight_decay=decay, **adam_options)
+
+    groups = {name: [] for name in ('action', 'vlm', 'vit')}
+    for name, parameter in model.named_parameters():
+        if name.startswith('qwen_vl_interface.model.model.visual.'):
+            groups['vit'].append(parameter)
+        elif name.startswith('qwen_vl_interface.'):
+            groups['vlm'].append(parameter)
+        else:
+            groups['action'].append(parameter)
+    return torch.optim.AdamW([
+        dict(name=name, params=params, lr=rates[name], weight_decay=decay[name])
+        for name, params in groups.items()
+    ], **adam_options)
+
+
 def copy_assets(source, destination):
     destination.mkdir(parents=True, exist_ok=True)
     for name in ('model_config.json', 'normalization.json', 'inference_contract.json'):
@@ -129,12 +151,14 @@ def main(argv=None):
                         num_workers=options['num_workers'], collate_fn=collate,
                         worker_init_fn=seed_worker, persistent_workers=False,
                         generator=torch.Generator().manual_seed(cfg['seed']))
-    optimizer = torch.optim.AdamW(model.parameters(), lr=options['learning_rate'],
-                                  betas=tuple(options['betas']), eps=options['eps'],
-                                  weight_decay=options['weight_decay'])
+    optimizer = build_optimizer(model, options)
     scheduler = get_scheduler(options['scheduler'], optimizer=optimizer,
                               num_warmup_steps=options['warmup_steps'],
-                              num_training_steps=options['max_steps'])
+                              num_training_steps=options['max_steps'],
+                              scheduler_specific_kwargs=options.get('scheduler_kwargs'))
+    repeats = options.get('repeated_diffusion_steps', 1)
+    global_batch = options['batch_size'] * accelerator.num_processes * options['gradient_accumulation_steps']
+    accelerator.print(f'global_batch={global_batch} flow_samples_per_chunk={repeats}')
     model, optimizer = accelerator.prepare(model, optimizer)
     accelerator.register_for_checkpointing(scheduler)
     step = epoch = next_batch = 0
@@ -166,7 +190,7 @@ def main(argv=None):
         for batch in loader:
             with accelerator.accumulate(model):
                 with accelerator.autocast():
-                    loss = model(batch)['action_loss']
+                    loss = model(batch, repeated_diffusion_steps=repeats)['action_loss']
                 accelerator.backward(loss)
                 if accelerator.sync_gradients:
                     grad_norm = accelerator.clip_grad_norm_(model.parameters(), options['max_grad_norm'])
@@ -180,7 +204,9 @@ def main(argv=None):
             step += 1
             if step % options['log_every'] == 0:
                 mean_loss = accelerator.reduce(loss.detach(), reduction='mean').item()
-                accelerator.print(f'step={step} loss={mean_loss:.7g} lr={scheduler.get_last_lr()[0]:.7g} grad_norm={float(grad_norm):.7g}')
+                rates = ' '.join(f'{group.get("name", "lr")}={group["lr"]:.7g}'
+                                 for group in optimizer.param_groups)
+                accelerator.print(f'step={step} loss={mean_loss:.7g} {rates} grad_norm={float(grad_norm):.7g}')
             if step % options['save_every'] == 0:
                 save_checkpoint()
                 last_saved = step
