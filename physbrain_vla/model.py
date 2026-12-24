@@ -13,21 +13,29 @@ from .flow import predict_action_fp32, flow_matching_loss
 
 
 DEFAULT_MODEL_ID = "DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo"
+DEFAULT_WEIGHTS = "model-1214.pt"
 
 
-def resolve_model_dir(model, revision=None, cache_dir=None, local_files_only=False):
+def resolve_model_dir(model, revision=None, cache_dir=None, local_files_only=False, *,
+                      weight_files=None):
     path = Path(model).expanduser()
     if path.is_dir():
         return path.resolve()
     if path.is_file() or str(model).startswith(('/', '.', '~')):
         raise FileNotFoundError(f'Expected a model bundle directory: {model}')
     from huggingface_hub import snapshot_download
-    return Path(snapshot_download(
+    if weight_files is None:
+        weight_files = [DEFAULT_WEIGHTS] if str(model) == DEFAULT_MODEL_ID else ['model.pt']
+    bundle = Path(snapshot_download(
         repo_id=str(model), revision=revision, cache_dir=cache_dir,
         local_files_only=local_files_only,
-        allow_patterns=['model.pt', 'model_config.json', 'normalization.json',
+        allow_patterns=[*weight_files, 'model_config.json', 'normalization.json',
                         'inference_contract.json', 'processor/*'],
     ))
+    if str(model) == DEFAULT_MODEL_ID and DEFAULT_WEIGHTS in weight_files and not (bundle / DEFAULT_WEIGHTS).is_file():
+        raise FileNotFoundError(f'Missing {DEFAULT_WEIGHTS} in {bundle}')
+    return bundle
+
 
 class HistoryActionHead(nn.Module):
     def __init__(self, config, text_config):
@@ -86,8 +94,12 @@ class PhysBrainVLA(nn.Module):
     @classmethod
     def load(cls, model_dir, device='cuda'):
         model_dir = Path(model_dir)
+        checkpoint = model_dir / DEFAULT_WEIGHTS
+        if not checkpoint.is_file():
+            # Local fine-tuning exports are saved as model.pt.
+            checkpoint = model_dir / 'model.pt'
         model = cls(model_dir).to(device=device, dtype=torch.bfloat16).eval()
-        weights = torch.load(model_dir / 'model.pt', map_location='cpu', mmap=True, weights_only=True)
+        weights = torch.load(checkpoint, map_location='cpu', mmap=True, weights_only=True)
         # Load saved parameters into BF16 storage,
         # then use functional FP32 views at the designated compute boundaries.
         model.load_state_dict(weights, strict=True)

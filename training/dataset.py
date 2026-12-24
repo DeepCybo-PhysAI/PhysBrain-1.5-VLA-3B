@@ -1,4 +1,4 @@
-"""Official RoboDojo LeRobot v2.1 episode reader for PhysBrain training."""
+"""Official RoboDojo LeRobot v2.1 and HDF5 episode readers."""
 
 from bisect import bisect_right
 from collections import OrderedDict
@@ -11,6 +11,7 @@ import pyarrow.parquet as pq
 from PIL import Image
 from torch.utils.data import Dataset
 
+from physbrain_vla.preprocessing import decode_jpeg
 from training.augmentation import SharedAugmentation
 
 
@@ -18,7 +19,7 @@ class RoboDojoDataset(Dataset):
     """Return episode-local histories, four images, and absolute action chunks.
 
     Image order is initial head, current head, current left wrist, current right
-    wrist. The optional legacy flag uses video frame t+1 for current images while
+    wrist. The optional legacy flag uses frame t+1 for current images while
     keeping state and action at t. It consequently omits the final step.
     """
 
@@ -32,7 +33,6 @@ class RoboDojoDataset(Dataset):
         self.bundle_dir = Path(bundle_dir)
         self.contract = json.loads((self.bundle_dir / 'inference_contract.json').read_text())
         self.stats = json.loads((self.bundle_dir / 'normalization.json').read_text())
-        self.info = json.loads((self.root / 'meta/info.json').read_text())
         self.legacy_robodojo_image_alignment = bool(legacy_robodojo_image_alignment)
         self.augmentation = SharedAugmentation(**augmentation) if isinstance(augmentation, dict) else augmentation
         self.seed = int(seed)
@@ -47,17 +47,21 @@ class RoboDojoDataset(Dataset):
         self.action_mean = np.asarray(self.stats['action']['mean'], dtype=np.float32)
         self.action_std = np.asarray(self.stats['action']['std'], dtype=np.float32)
 
-        with (self.root / 'meta/tasks.jsonl').open() as stream:
-            self.tasks = {row['task_index']: row['task'] for row in map(json.loads, stream)}
-        with (self.root / 'meta/episodes.jsonl').open() as stream:
-            all_episodes = {row['episode_index']: row for row in map(json.loads, stream)}
-        selected = sorted(all_episodes) if episode_indices is None else list(episode_indices)
-        self.episodes = [all_episodes[i] for i in selected]
+        self.episodes = self._index_episodes(episode_indices)
         self.offsets = [0]
         for episode in self.episodes:
             self.offsets.append(self.offsets[-1] + max(0, episode['length'] - int(self.legacy_robodojo_image_alignment)))
         self._episode_cache = OrderedDict()
         self._initial_head_cache = OrderedDict()
+
+    def _index_episodes(self, episode_indices):
+        self.info = json.loads((self.root / 'meta/info.json').read_text())
+        with (self.root / 'meta/tasks.jsonl').open() as stream:
+            self.tasks = {row['task_index']: row['task'] for row in map(json.loads, stream)}
+        with (self.root / 'meta/episodes.jsonl').open() as stream:
+            all_episodes = {row['episode_index']: row for row in map(json.loads, stream)}
+        selected = sorted(all_episodes) if episode_indices is None else list(episode_indices)
+        return [all_episodes[i] for i in selected]
 
     def set_epoch(self, epoch):
         self.epoch = int(epoch)
@@ -113,6 +117,13 @@ class RoboDojoDataset(Dataset):
             self._initial_head_cache.popitem(last=False)
         return image
 
+    def _read_step(self, episode, image_step):
+        episode_index = episode['episode_index']
+        states, actions, task_index = self._episode_arrays(episode_index)
+        images = [self._initial_head(episode_index)]
+        images.extend(self._frame(episode_index, camera, image_step) for camera in self.CAMERA_KEYS)
+        return states, actions, self.tasks[task_index], images
+
     def __getitem__(self, index):
         if index < 0:
             index += len(self)
@@ -120,12 +131,9 @@ class RoboDojoDataset(Dataset):
             raise IndexError(index)
         episode_position = bisect_right(self.offsets, index) - 1
         episode = self.episodes[episode_position]
-        episode_index = episode['episode_index']
         step = index - self.offsets[episode_position]
-        states, actions, task_index = self._episode_arrays(episode_index)
         image_step = step + int(self.legacy_robodojo_image_alignment)
-        images = [self._initial_head(episode_index)]
-        images.extend(self._frame(episode_index, camera, image_step) for camera in self.CAMERA_KEYS)
+        states, actions, language, images = self._read_step(episode, image_step)
         sizes = (self.contract['image_size_wh'], self.contract['current_head_size_wh'],
                  self.contract['image_size_wh'], self.contract['image_size_wh'])
         images = [image.resize(tuple(size)) for image, size in zip(images, sizes)]
@@ -151,6 +159,58 @@ class RoboDojoDataset(Dataset):
         normalized_action = np.divide(chunk - self.action_mean, self.action_std,
                                       out=np.zeros_like(chunk), where=self.action_std != 0)
         action_mask = np.arange(self.action_horizon) < valid_actions
-        return dict(image=images, lang=self.tasks[task_index], history_state=history_state,
+        return dict(image=images, lang=language, history_state=history_state,
                     history_mask=history_mask, action=normalized_action.astype(np.float32),
                     action_mask=action_mask)
+
+
+class RoboDojoHDF5Dataset(RoboDojoDataset):
+    """Read the public ARX X5 split directly from data/RoboDojo."""
+
+    # Keep the published split explicit even when the root contains other tasks.
+    TASKS = (
+        'arrange_largest_number', 'build_tower', 'classify_objects', 'cover_blocks',
+        'deposit_coin', 'dlc', 'fasten_screws', 'fill_egg_holder', 'fill_pen_holder',
+        'fold_clothes', 'hang_mugs', 'imitate_sorting_sequence', 'insert_key',
+        'insert_tubes', 'make_kong', 'make_toast', 'match_and_pick_from_conveyor',
+        'organize_table', 'pack_objects_into_box', 'play_Xylophone', 'play_stacking_toy',
+        'play_tic_tac_toe', 'plug_in_charger', 'pour_balls_into_vase', 'pour_liquid_into_cup',
+        'press_by_number', 'push_T', 'put_bottles_into_dustbin', 'sort_nesting_dolls_by_size',
+        'stack_blocks', 'stack_bowls', 'store_laptop_and_headphones', 'swap_T',
+        'swap_blocks', 'sweep_blocks',
+    )
+    CAMERA_KEYS = ('cam_head', 'cam_left_wrist', 'cam_right_wrist')
+
+    def _index_episodes(self, episode_indices):
+        import h5py
+
+        paths = [path for task in self.TASKS
+                 for path in sorted((self.root / task / 'arx_x5/data').glob('episode_*.hdf5'))]
+        if not paths:
+            raise FileNotFoundError(f'No RoboDojo ARX X5 episodes under {self.root}')
+        selected = range(len(paths)) if episode_indices is None else episode_indices
+        episodes = []
+        for i in selected:
+            with h5py.File(paths[i], 'r') as f:
+                length = len(f['action/left_arm_joint_states'])
+            episodes.append(dict(episode_index=i, path=paths[i], length=length))
+        return episodes
+
+    @staticmethod
+    def _joints(group):
+        fields = [group[f'{side}_{part}_joint_states'][:]
+                  for side in ('left', 'right') for part in ('arm', 'ee')]
+        return np.concatenate(fields, axis=1).astype(np.float32)
+
+    def _read_step(self, episode, image_step):
+        import h5py
+
+        with h5py.File(episode['path'], 'r') as f:
+            states = self._joints(f['state'])
+            actions = self._joints(f['action'])
+            language = f['instruction'].asstr()[()]
+            cameras = [f[f'vision/{key}/colors'] for key in self.CAMERA_KEYS]
+            images = [Image.fromarray(decode_jpeg(camera[image_step])) for camera in cameras]
+            first = int(self.legacy_robodojo_image_alignment)
+            initial = images[0] if image_step == first else Image.fromarray(decode_jpeg(cameras[0][first]))
+        return states, actions, language, [initial, *images]

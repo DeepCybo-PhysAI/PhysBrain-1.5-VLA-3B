@@ -2,9 +2,9 @@
 
 # PhysBrain-1.5-VLA-3B
 
-[PhysBrain 1.5](https://github.com/DeepCybo-PhysAI/PhysBrain-1.5) is an embodied foundation model built on Qwen3-VL. It brings together three capabilities in a shared model: interpreting physical scenes, generating actions toward a goal, and predicting how the scene may change.
+[PhysBrain 1.5](https://github.com/DeepCybo-PhysAI/PhysBrain-1.5) is an embodied foundation model built on Qwen3-VL. It interprets physical scenes, generates actions toward a goal, and predicts how the scene may change.
 
-We use **PhysBrain 1.5-2B** as the vision-language backbone to train **PhysBrain-1.5-VLA-3B**, a vision-language-action model for bimanual manipulation. The model uses the task instruction, camera images, and robot state to predict joint positions for both arms and the opening of each gripper.
+**PhysBrain-1.5-VLA-3B** builds upon **PhysBrain-1.5-2B** and extends its capabilities to vision-language-action modeling for bimanual manipulation. The model uses the task instruction, camera images, and robot state to predict joint positions for both arms and the opening of each gripper.
 
 This release includes two PhysBrain-1.5-VLA-3B checkpoints fine-tuned on RoboDojo data. This repository provides code for inference, evaluation on the [RoboDojo benchmark](https://robodojo-benchmark.com/), and fine-tuning.
 
@@ -17,7 +17,7 @@ Each checkpoint was evaluated on all 42 RoboDojo-Sim tasks across three seeds, f
 | [`model.pt`](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/blob/main/model.pt) | 50.47 | 45.78% | 56.00 | 50.26% |
 | [`model-1214.pt`](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/blob/main/model-1214.pt) | **53.21** | **48.17%** | **59.36** | **53.24%** |
 
-The RoboDojo team evaluated `model.pt`, the default checkpoint. We later released **`model-1214.pt`** as an updated version and evaluated it on our own infrastructure using the [RoboDojo evaluation protocol](https://robodojo-benchmark.com/leaderboard/protocol?lang=en).
+The RoboDojo team evaluated `model.pt`. We evaluated `model-1214.pt` on our own infrastructure following the [RoboDojo evaluation protocol](https://robodojo-benchmark.com/leaderboard/protocol?lang=en).
 
 ## Installation
 
@@ -32,7 +32,7 @@ conda activate physbrain-vla
 python -m pip install -e '.[training]'
 ```
 
-Set `MODEL` to the [RoboDojo checkpoint](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo) model ID or to the directory containing your local checkpoint bundle.
+**The default checkpoint for inference, RoboDojo evaluation, and fine-tuning is `model-1214.pt`.** Set `MODEL` to the [Hugging Face repository ID](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo) or to the directory containing your local checkpoint bundle.
 
 ```bash
 export MODEL=DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo
@@ -41,19 +41,26 @@ physbrain-vla download --model "$MODEL"
 
 The command downloads the weights, configuration, normalization statistics, and processor files. To view an evaluation episode, download its task and seed archive from the [rollout videos](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/tree/main/videos). Each `videos/<task>/seed_<n>.tar` contains head and wrist camera recordings.
 
-## Training
+## Fine-tuning
 
-To fine-tune the checkpoint, download the [RoboDojo dataset](https://huggingface.co/datasets/RoboDojo-Benchmark/RoboDojo). Set `DATA_ROOT` to the LeRobot v2.1 directory containing `meta/`, `data/`, and `videos/`.
+The VLM and DiT components can be initialized independently through the [training configuration](training/config.yaml). By default, both components use the released [`model-1214.pt`](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/blob/main/model-1214.pt) checkpoint, which is automatically downloaded from Hugging Face. Users can optionally provide custom pretrained weights for either component.
+
+Set `model.vlm_init` or `model.dit_init` to a local PyTorch checkpoint path, or use `--vlm-init` and `--dit-init`. Each accepts a full VLA state dict or the corresponding module's state dict. The VLM includes the vision encoder. The DiT option covers the entire action head, including the state and action encoders and action decoder. Leave either setting at `null` to use the default weights for that component.
+
+Download the [official RoboDojo HDF5 episodes](https://huggingface.co/datasets/RoboDojo-Benchmark/RoboDojo/tree/main/data/RoboDojo) and set `DATA_ROOT` to the directory containing the task folders. The reader loads the JPEG frames, instruction, states, and actions directly from each episode.
 
 ```bash
-export DATA_ROOT=/path/to/RoboDojo_lerobot_v21_video
+export DATA_ROOT=/path/to/data/RoboDojo
 
 accelerate launch --config_file training/accelerate.yaml -m training.train \
   --config training/config.yaml \
-  --model "$MODEL" \
   --data-root "$DATA_ROOT" \
   --output-dir outputs/robodojo
 ```
+
+The HDF5 reader indexes `<task>/arx_x5/data/episode_*.hdf5` in the published 35-task list, ordered by task and then filename. With a partial download, `episode_indices` refer to the available files. Check the startup log for the episode count (3,500 for the full split).
+
+The supplied configuration compensates for a one-frame image lag in legacy recordings. It uses initial head frame 1 and current frames `t+1` with state and action at `t`, and omits the last row of each episode. For pre-aligned recordings, add `--no-legacy-robodojo-image-alignment`. To use LeRobot v2.1, pass `--data-format lerobot` and point `--data-root` at the directory containing `meta/`, `data/`, and `videos/`.
 
 The supplied [Accelerate configuration](training/accelerate.yaml) uses eight GPUs on one machine. Set `num_processes` to the number of GPUs available. Use the [training configuration](training/config.yaml) to set the batch size, learning rate, and checkpoint frequency.
 

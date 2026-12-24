@@ -1,4 +1,4 @@
-"""Plain PyTorch/Accelerate VLA training, following starVLA's explicit loop.
+"""Fine-tune PhysBrain VLA on the official RoboDojo dataset.
 
 Install: pip install -e ".[training]"
 Run: accelerate launch --config_file training/accelerate.yaml -m training.train --data-root DATA
@@ -18,10 +18,52 @@ import yaml
 from accelerate import Accelerator
 from accelerate.utils import DistributedDataParallelKwargs, GradientAccumulationPlugin, set_seed
 from torch.utils.data import BatchSampler, DataLoader, DistributedSampler
-from transformers import Qwen3VLForConditionalGeneration, get_scheduler
+from transformers import get_scheduler
 
-from physbrain_vla.model import PhysBrainVLA, resolve_model_dir
-from training.dataset import RoboDojoDataset
+from physbrain_vla.model import DEFAULT_MODEL_ID, DEFAULT_WEIGHTS, PhysBrainVLA, resolve_model_dir
+from training.dataset import RoboDojoDataset, RoboDojoHDF5Dataset
+
+
+def resolve_initialization(options):
+    if 'initialization' in options:
+        if options['initialization'] != 'pretrained' or 'vlm_init' in options or 'dit_init' in options:
+            raise ValueError('Remove model.initialization and base_vlm and use vlm_init and dit_init')
+
+    paths = []
+    for name in ('vlm_init', 'dit_init'):
+        source = options.get(name)
+        path = Path(source).expanduser().resolve() if source is not None else None
+        if path is not None and not path.is_file():
+            raise FileNotFoundError(f'Invalid model.{name} checkpoint: {path}')
+        paths.append(path)
+
+    files = [DEFAULT_WEIGHTS] if None in paths else []
+    assets = resolve_model_dir(options['bundle'], weight_files=files)
+    default = assets / DEFAULT_WEIGHTS
+    if files and not default.is_file():
+        # Local bundles from inference may contain only model.pt.
+        from huggingface_hub import hf_hub_download
+        default = Path(hf_hub_download(DEFAULT_MODEL_ID, DEFAULT_WEIGHTS))
+    return assets, paths[0] or default, paths[1] or default
+
+
+def initialize_model(model, vlm_path, dit_path):
+    def read(path):
+        return torch.load(path, map_location='cpu', weights_only=True, mmap=True)
+
+    if vlm_path == dit_path:
+        model.load_state_dict(read(vlm_path), strict=True)
+        return
+
+    for path, prefix, module in (
+        (vlm_path, 'qwen_vl_interface.model.', model.qwen_vl_interface.model),
+        (dit_path, 'action_model.', model.action_model),
+    ):
+        weights = read(path)
+        component = {key.removeprefix(prefix): value for key, value in weights.items()
+                     if key.startswith(prefix)}
+        # Standalone module state dicts already have local parameter names.
+        module.load_state_dict(component or weights, strict=True)
 
 
 class ResumeBatchSampler(BatchSampler):
@@ -86,16 +128,33 @@ def export_model(accelerator, model, assets, destination):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', default=str(Path(__file__).with_name('config.yaml')))
-    parser.add_argument('--data-root', help='Official RoboDojo LeRobot v2.1 directory')
+    parser.add_argument('--data-root', help='Official LeRobot v2.1 root or HDF5 data/RoboDojo directory')
+    parser.add_argument('--data-format', choices=('lerobot', 'hdf5'))
+    parser.add_argument('--legacy-robodojo-image-alignment', action=argparse.BooleanOptionalAction,
+                        help='Use image t+1 with state and action t for legacy recordings')
     parser.add_argument('--model', help='Local model bundle or Hugging Face ID')
+    parser.add_argument('--vlm-init', help='Local VLM or full VLA checkpoint (.pt)')
+    parser.add_argument('--dit-init', help='Local action head or full VLA checkpoint (.pt)')
     parser.add_argument('--output-dir')
     parser.add_argument('--resume', help='Full training-state checkpoint directory')
     args = parser.parse_args(argv)
     cfg = yaml.safe_load(Path(args.config).read_text())
     if args.data_root:
         cfg['dataset']['root'] = args.data_root
+    if args.data_format:
+        cfg['dataset']['format'] = args.data_format
+    if args.legacy_robodojo_image_alignment is not None:
+        cfg['dataset']['legacy_robodojo_image_alignment'] = args.legacy_robodojo_image_alignment
+    data_format = cfg['dataset'].get('format', 'lerobot')
+    readers = {'lerobot': RoboDojoDataset, 'hdf5': RoboDojoHDF5Dataset}
+    if data_format not in readers:
+        parser.error('dataset.format must be lerobot or hdf5')
     if args.model:
         cfg['model']['bundle'] = args.model
+    if args.vlm_init is not None:
+        cfg['model']['vlm_init'] = args.vlm_init
+    if args.dit_init is not None:
+        cfg['model']['dit_init'] = args.dit_init
     if args.output_dir:
         cfg['output_dir'] = args.output_dir
     if not cfg['dataset']['root']:
@@ -116,7 +175,8 @@ def main(argv=None):
                 raise ValueError(f'Resume configuration differs in {name}; use the saved training_config.yaml')
         assets = resume / 'bundle'
     else:
-        assets = resolve_model_dir(cfg['model']['bundle'])
+        assets, vlm_path, dit_path = resolve_initialization(cfg['model'])
+        accelerator.print(f'Initializing VLM={vlm_path} DiT={dit_path}')
     output = Path(cfg['output_dir']).expanduser().resolve()
     if accelerator.is_main_process:
         output.mkdir(parents=True, exist_ok=True)
@@ -124,24 +184,17 @@ def main(argv=None):
     accelerator.wait_for_everyone()
     model = PhysBrainVLA(assets).float()  # FP32 parameters; BF16 is compute-only.
     if not resume:
-        if cfg['model']['initialization'] == 'pretrained':
-            model.load_state_dict(torch.load(assets / 'model.pt', map_location='cpu',
-                                            weights_only=True, mmap=True), strict=True)
-        elif cfg['model']['initialization'] == 'vlm':
-            vlm = Qwen3VLForConditionalGeneration.from_pretrained(
-                cfg['model']['base_vlm'], attn_implementation='sdpa', torch_dtype=torch.float32)
-            model.qwen_vl_interface.model.load_state_dict(vlm.state_dict(), strict=True)
-            del vlm
-        else:
-            raise ValueError('model.initialization must be pretrained or vlm')
+        initialize_model(model, vlm_path, dit_path)
     model.train()
     model.gradient_checkpointing = options['gradient_checkpointing']
     model.action_model.model.gradient_checkpointing = options['gradient_checkpointing']
-    dataset = RoboDojoDataset(
+    dataset = readers[data_format](
         root=cfg['dataset']['root'], bundle_dir=assets,
         legacy_robodojo_image_alignment=cfg['dataset']['legacy_robodojo_image_alignment'],
         augmentation=cfg['augmentation'], seed=cfg['seed'],
         episode_indices=cfg['dataset'].get('episode_indices'))
+    accelerator.print(f'Data format={data_format} episodes={len(dataset.episodes)} '
+                      f'frames={len(dataset)} image_offset={int(dataset.legacy_robodojo_image_alignment)}')
     sampler = DistributedSampler(dataset, num_replicas=accelerator.num_processes,
                                  rank=accelerator.process_index, seed=cfg['seed'], shuffle=True)
     batch_sampler = ResumeBatchSampler(sampler, options['batch_size'], drop_last=True)

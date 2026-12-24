@@ -10,3 +10,4 @@ accelerate==1.5.2
 pyarrow==14.0.1
 av==12.3.0
 PyYAML>=6,<7
+h5py>=3.8,<4

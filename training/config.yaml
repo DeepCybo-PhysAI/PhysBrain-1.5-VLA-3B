@@ -1,12 +1,13 @@
-# Generic training example. Supply your own local official RoboDojo data directory.
+# Fine-tuning on the official RoboDojo ARX X5 episodes.
 model:
   bundle: DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo
-  initialization: pretrained  # pretrained: full model; vlm: backbone + new action head
-  base_vlm: null              # Compatible Qwen3-VL backbone when initialization=vlm
+  vlm_init: null  # Local checkpoint for the VLM including vision. null uses model-1214.pt.
+  dit_init: null  # Local checkpoint for the full action head. null uses model-1214.pt.
 
 dataset:
-  root: null
-  legacy_robodojo_image_alignment: false
+  root: null  # Path to data/RoboDojo
+  format: hdf5
+  legacy_robodojo_image_alignment: true  # Use false for already aligned recordings.
   episode_indices: null      # null uses every episode
 
 augmentation:
