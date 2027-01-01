@@ -41,6 +41,21 @@ physbrain-vla download --model "$MODEL"
 
 The command downloads the weights, configuration, normalization statistics, and processor files. To view an evaluation episode, download its task and seed archive from the [rollout videos](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/tree/main/videos). Each `videos/<task>/seed_<n>.tar` contains head and wrist camera recordings.
 
+### Run the leaderboard checkpoint
+
+[![RoboDojo Sim success rate for model.pt, 45.78% on 42 tasks](https://img.shields.io/badge/RoboDojo%20Sim%20%C2%B7%20model.pt-45.78%25%20SR-176454)](https://physicalysis.com/rankings/manipulation/policies?by=robodojo-sim&maker=deepcybo#chart "View the results on Physicalysis")
+
+RoboDojo measured 45.78% success with `model.pt`. The [loader](physbrain_vla/model.py) prefers `model-1214.pt` when both files are present. To test the leaderboard weights, download them into a fresh directory.
+
+```bash
+export MODEL="$(mktemp -d)"
+hf download DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo \
+  --revision a6e84df7236453beb3480939cd0481919fb4739b \
+  --local-dir "$MODEL" --include model.pt --include '*.json' --include 'processor/*'
+```
+
+Use this `$MODEL` in the [evaluation example](#inference-and-robodojo-evaluation) in the same shell. That example runs one task and seed. The published rate covers 42 tasks and three seeds.
+
 ## Fine-tuning
 
 The VLM and DiT components can be initialized independently through the [training configuration](training/config.yaml). By default, both components use the released [`model-1214.pt`](https://huggingface.co/DeepCybo/PhysBrain-1.5-VLA-3B-RoboDojo/blob/main/model-1214.pt) checkpoint, which is automatically downloaded from Hugging Face. Users can optionally provide custom pretrained weights for either component.
